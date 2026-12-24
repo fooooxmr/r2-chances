@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>R2 Forever: заточка, статы и сравнение</title>
+  <meta name="description" content="Шансы заточки, показатели вещей на каждом плюсе, сравнение поглощения, уклонения, защиты и урона. Данные из клиента R2 Forever.">
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="icons/1523.png">
+</head>
+<body>
+  <div class="bg"></div>
+  <header class="top">
+    <div class="brand">
+      <p class="eyebrow">R2 Forever</p>
+      <h1>Заточка, статы и сравнение</h1>
+      <p class="lead">Оружие и доспехи на каждом плюсе: шанс точки, урон, точность, защита, поглощение и уклонение. Две вещи можно поставить рядом.</p>
+    </div>
+    <p class="source" id="source"></p>
+  </header>
+
+  <aside class="warn" id="warn"></aside>
+
+  <nav class="tabs" id="tabs" aria-label="Разделы">
+    <button type="button" data-tab="weapon" class="on">Оружие</button>
+    <button type="button" data-tab="armor">Доспехи</button>
+    <button type="button" data-tab="compare">Сравнение</button>
+    <button type="button" data-tab="craft">Крафт</button>
+    <button type="button" data-tab="sphere">Сферы</button>
+  </nav>
+
+  <main>
+    <section id="view-weapon" class="view"></section>
+    <section id="view-armor" class="view hidden"></section>
+    <section id="view-compare" class="view hidden"></section>
+    <section id="view-craft" class="view hidden"></section>
+    <section id="view-sphere" class="view hidden"></section>
+  </main>
+
+  <footer>
+    <p>Картинки предметов взяты из клиента r2forever.ru. Страница статическая и открывается без входа в Cursor.</p>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
