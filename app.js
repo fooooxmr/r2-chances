@@ -44,6 +44,9 @@ function gearList(kind) {
 function findGear(kind, id) {
   return gearList(kind).find((item) => item.id === id) || gearList(kind)[0];
 }
+function slotLabel(item) {
+  return item.slot === "cloak" ? "Плащ и крылья" : item.slotName;
+}
 function comparePool() {
   if (state.compareKind === "weapon") return DATA.weapons;
   return DATA.armor.filter((item) => item.slot === state.compareSlot);
@@ -54,7 +57,11 @@ function findCompare(id) {
 }
 function compareMatches(side) {
   const q = state[`${side}Q`].trim().toLocaleLowerCase("ru");
-  return comparePool().filter((item) => !q || item.id.toLocaleLowerCase("ru").includes(q));
+  if (state.compareKind === "weapon") {
+    return DATA.weapons.filter((item) => !q || item.id.toLocaleLowerCase("ru").includes(q));
+  }
+  if (!q) return comparePool();
+  return DATA.armor.filter((item) => item.id.toLocaleLowerCase("ru").includes(q));
 }
 function syncCompareSelection() {
   const pool = comparePool();
@@ -257,7 +264,7 @@ function gearView(kind) {
           <option value="gloves" ${state.armorSlot === "gloves" ? "selected" : ""}>Перчатки</option>
           <option value="boots" ${state.armorSlot === "boots" ? "selected" : ""}>Сапоги</option>
           <option value="shield" ${state.armorSlot === "shield" ? "selected" : ""}>Щит и браслет</option>
-          <option value="cloak" ${state.armorSlot === "cloak" ? "selected" : ""}>Плащ</option>
+          <option value="cloak" ${state.armorSlot === "cloak" ? "selected" : ""}>Плащ и крылья</option>
           <option value="necklace" ${state.armorSlot === "necklace" ? "selected" : ""}>Ожерелье</option>
           <option value="belt" ${state.armorSlot === "belt" ? "selected" : ""}>Пояс</option>
           <option value="ring" ${state.armorSlot === "ring" ? "selected" : ""}>Кольцо</option>
@@ -270,7 +277,7 @@ function gearView(kind) {
         </select>
       </label>
       <label>Название
-        <input data-change="armorQ" value="${esc(state.armorQ)}" placeholder="Кольчужный доспех">
+        <input data-change="armorQ" value="${esc(state.armorQ)}" placeholder="Плащ, крылья, кольчуга">
       </label>`;
 
   return `
@@ -283,7 +290,7 @@ function gearView(kind) {
           <button type="button" class="card ${row.id === item.id ? "on" : ""}" data-pick="${kind}" data-id="${row.id}">
             <img src="${icon(row.icon)}" alt="">
             <span>${row.id}</span>
-            <small>${row.clsName}</small>
+            <small>${kind === "armor" ? `${slotLabel(row)} · ` : ""}${row.clsName}</small>
           </button>`).join("")}
       </div>` : `<p class="muted empty">По этому запросу ничего не найдено. Исправьте название или очистите поиск.</p>`}
     </div>
@@ -293,7 +300,7 @@ function gearView(kind) {
         <img src="${icon(item.icon)}" alt="">
         <div>
           <h2>${lv.name}</h2>
-          <div class="muted">${item.slotName}. ${item.clsName}. Шагов заточки: ${item.levels.filter((row) => row.chances).length}.</div>
+          <div class="muted">${slotLabel(item)}. ${item.clsName}. Шагов заточки: ${item.levels.filter((row) => row.chances).length}.</div>
           <button type="button" class="text-btn" data-compare-this="${kind}" data-id="${item.id}" data-slot="${item.slot}">Сравнить с другой вещью того же слота</button>
         </div>
       </div>
@@ -436,21 +443,21 @@ function picker(side) {
   return `
     <div class="panel detail">
       <label>Поиск
-        <input data-cmp-q="${side}" value="${esc(state[`${side}Q`])}" placeholder="Название вещи">
+        <input data-cmp-q="${side}" value="${esc(state[`${side}Q`])}" placeholder="${state.compareKind === "armor" ? "Плащ, крылья, название" : "Название вещи"}">
       </label>
       <div class="pick-list">
         ${matches.length ? matches.map((row) => `
           <button type="button" class="pick-row ${row.id === item.id ? "on" : ""}" data-cmp-pick="${side}" data-id="${esc(row.id)}">
             <img src="${icon(row.icon)}" alt="">
             <span>${esc(row.id)}</span>
-            <small>${esc(row.clsName)}</small>
+            <small>${esc(state.compareKind === "armor" ? `${slotLabel(row)} · ${row.clsName}` : row.clsName)}</small>
           </button>`).join("") : `<p class="muted">По этому запросу ничего не найдено. Исправьте название или очистите поиск.</p>`}
       </div>
       <div class="cmp-head">
         <img src="${icon(item.icon)}" alt="">
         <div>
           <b>${lv.name}</b>
-          <div class="muted">${item.slotName}. ${item.clsName}</div>
+          <div class="muted">${slotLabel(item)}. ${item.clsName}</div>
         </div>
       </div>
       <div class="plus">
@@ -478,7 +485,7 @@ function compareView() {
   const right = { item: rightItem, lv: levelOf(rightItem, state.rightPlus) };
   const slots = [
     ["armour", "Доспех"], ["helmet", "Шлем"], ["gloves", "Перчатки"], ["boots", "Сапоги"],
-    ["shield", "Щит и браслет"], ["cloak", "Плащ"], ["necklace", "Ожерелье"], ["belt", "Пояс"], ["ring", "Кольцо"],
+    ["shield", "Щит и браслет"], ["cloak", "Плащ и крылья"], ["necklace", "Ожерелье"], ["belt", "Пояс"], ["ring", "Кольцо"],
   ];
   return `
     <div class="panel toolbar">
@@ -503,7 +510,7 @@ function compareView() {
       <div class="cmp-row head"><span>Показатель</span><b>${left.lv.name}</b><b>${right.lv.name}</b><i>Разница</i></div>
       ${compareRows(left, right) || `<p class="muted empty">На этих плюсах отличий нет.</p>`}
     </div>
-    <div class="panel note">Сравниваются только вещи одного слота. Оружие с доспехом не сравнивается. Поиск в каждом столбце оставляет строку на месте, даже если совпадений нет. Поглощение и уклонение здесь боевые: видимое число вещи плюс скрытая прибавка заточки. Скорость атаки в клиенте записана как «удар чаще на N мс»: это число вычитается из интервала между ударами. Скорость перемещения прибавляется к скорости движения в см/с.</div>`;
+    <div class="panel note">Сравниваются только вещи одного слота. Оружие с доспехом не сравнивается. Крылья в клиенте надеваются в слот плаща. Поиск в сравнении смотрит все слоты: если выбрать плащ или крылья, слот переключится сам. Пустой поиск оставляет строку на месте. Поглощение и уклонение здесь боевые: видимое число вещи плюс скрытая прибавка заточки. Скорость атаки в клиенте записана как «удар чаще на N мс»: это число вычитается из интервала между ударами. Скорость перемещения прибавляется к скорости движения в см/с.</div>`;
 }
 
 function craftView() {
@@ -682,7 +689,19 @@ function onClick(event) {
   const cmpPick = event.target.closest("[data-cmp-pick]");
   if (cmpPick) {
     const side = cmpPick.dataset.cmpPick;
-    state[`${side}Id`] = cmpPick.dataset.id;
+    const picked = (state.compareKind === "weapon" ? DATA.weapons : DATA.armor).find((row) => row.id === cmpPick.dataset.id);
+    if (picked && state.compareKind === "armor" && picked.slot !== state.compareSlot) {
+      state.compareSlot = picked.slot;
+      const other = side === "left" ? "right" : "left";
+      state[`${side}Id`] = picked.id;
+      state[`${side}Q`] = "";
+      const pool = comparePool();
+      if (!pool.some((row) => row.id === state[`${other}Id`])) {
+        state[`${other}Id`] = (pool.find((row) => row.id !== picked.id) || picked).id;
+      }
+    } else {
+      state[`${side}Id`] = cmpPick.dataset.id;
+    }
     if (!state.samePlus) state[`${side}Plus`] = 0;
     render();
     return;
