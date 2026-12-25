@@ -140,7 +140,13 @@ tr.now td { background: rgba(224, 192, 122, .08); }
 .cmp-row.head span { text-align: left; }
 .cmp-row.head i { text-align: right; }
 .cmp-row .win { color: var(--good); }
-.note { color: var(--muted); line-height: 1.45; }
+.cmp-row sup { color: var(--gold); font-size: 11px; margin-left: 4px; }
+.note, .footnotes { color: var(--muted); line-height: 1.45; }
+.footnotes { padding: 16px; }
+.footnotes p { margin: 0 0 8px; }
+.footnotes ol { margin: 0; padding-left: 22px; }
+.footnotes li { margin: 0 0 8px; }
+.footnotes li:last-child { margin-bottom: 0; }
 .craft-name { display: flex; align-items: center; gap: 8px; text-align: left; }
 .mats { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-start; }
 .mat { display: inline-flex; align-items: center; gap: 4px; background: #16110d; border-radius: 8px; padding: 2px 6px; }
