@@ -15,12 +15,16 @@ const state = {
   craftSection: "all",
   craftRisk: "risk",
   craftQ: "",
-  leftKind: "armor",
+  compareKind: "armor",
+  compareSlot: "armour",
   leftId: "Доспех Ифрита",
   leftPlus: 7,
-  rightKind: "armor",
+  leftQ: "",
   rightId: "Доспех тени",
   rightPlus: 7,
+  rightQ: "",
+  samePlus: true,
+  diffOnly: false,
 };
 
 let DATA = null;
@@ -30,12 +34,33 @@ const icon = (id) => `icons/${id}.png`;
 const fmt = (n) => (n == null || n === "" ? "—" : (Number.isInteger(n) ? String(n) : String(n).replace(".", ",")) + "%");
 const silver = (n) => Number(n || 0).toLocaleString("ru-RU");
 const num = (n) => (n == null || n === "" ? "—" : Number.isInteger(n) ? String(n) : String(n).replace(".", ","));
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[ch]));
 
 function gearList(kind) {
   return kind === "weapon" ? DATA.weapons : DATA.armor;
 }
 function findGear(kind, id) {
   return gearList(kind).find((item) => item.id === id) || gearList(kind)[0];
+}
+function comparePool() {
+  if (state.compareKind === "weapon") return DATA.weapons;
+  return DATA.armor.filter((item) => item.slot === state.compareSlot);
+}
+function findCompare(id) {
+  const pool = comparePool();
+  return pool.find((item) => item.id === id) || pool[0];
+}
+function compareMatches(side) {
+  const q = state[`${side}Q`].trim().toLocaleLowerCase("ru");
+  return comparePool().filter((item) => !q || item.id.toLocaleLowerCase("ru").includes(q));
+}
+function syncCompareSelection() {
+  const pool = comparePool();
+  if (!pool.length) return;
+  if (!pool.some((item) => item.id === state.leftId)) state.leftId = pool[0].id;
+  if (!pool.some((item) => item.id === state.rightId)) state.rightId = (pool[1] || pool[0]).id;
 }
 function levelOf(item, plus) {
   return item.levels.find((lv) => lv.plus === Number(plus)) || item.levels[0];
@@ -117,7 +142,7 @@ function chanceTable(item, lv) {
   if (!item.levels.some((row) => row.chances)) {
     return `<p class="muted">Эта вещь не точится.</p>`;
   }
-  if (!lv.chances) return `<p class="muted">На этом плюсе вещь больше не точится.</p>`;
+  if (!lv.chances) return `<p class="muted">С этого плюса вещь больше не точится.</p>`;
   const names = scrollNames(item);
   const bars = lv.chances.map((chance, i) => {
     const width = Math.max(0, Math.min(100, Number(chance) || 0));
@@ -134,6 +159,25 @@ function chanceTable(item, lv) {
     </div>`;
 }
 
+function chanceBlock(item, lv) {
+  if (item.scrollKind === "transform" || !item.levels.some((row) => row.chances)) {
+    return `<h3>Заточка</h3>${chanceTable(item, lv)}`;
+  }
+  if (lv.plus === 0) {
+    return `
+      <h3>Шанс получить +1</h3>
+      <p class="muted">Выбран +0: это стартовая вещь, её ещё не точили. Ниже шанс точки с +0 на +1.</p>
+      ${chanceTable(item, lv)}
+      <p class="muted">Ноль значит, что клиентский бросок этим свитком не проходит. Промах в клиентском коде снимает вещь.</p>`;
+  }
+  const from = item.levels.find((row) => row.plus === lv.plus - 1);
+  return `
+    <h3>Шанс точки с +${lv.plus - 1} на +${lv.plus}</h3>
+    <p class="muted">Выбран +${lv.plus}: показан шанс получить именно этот плюс.</p>
+    ${from ? chanceTable(item, from) : `<p class="muted">Для этого плюса в клиенте нет предыдущего шага.</p>`}
+    <p class="muted">Ноль значит, что клиентский бросок этим свитком не проходит. Промах в клиентском коде снимает вещь.</p>`;
+}
+
 function progressTable(item, plus) {
   if (item.kind === "weapon") {
     const rows = item.levels.map((lv) => `
@@ -146,7 +190,7 @@ function progressTable(item, plus) {
         <td>${lv.chances ? fmt(lv.chances[0]) : "—"}</td>
       </tr>`).join("");
     const scroll = (item.scrollNames && item.scrollNames[0]) || "Обычный свиток";
-    return `<table><thead><tr><th>Плюс</th><th>Урон</th><th>Размах</th><th>Средний</th><th>Точность</th><th>${scroll}</th></tr></thead><tbody>${rows}</tbody></table>`;
+    return `<p class="muted">Шанс в строке — точка с этого плюса на следующий. Чтобы увидеть шанс получить +5, откройте строку +4 или выберите кнопку +5 сверху.</p><table><thead><tr><th>Плюс</th><th>Урон</th><th>Размах</th><th>Средний</th><th>Точность</th><th>${scroll}, дальше</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
   const rows = item.levels.map((lv) => `
     <tr class="${lv.plus === plus ? "now" : ""}">
@@ -162,14 +206,14 @@ function progressTable(item, plus) {
       <td>${lv.chances ? fmt(lv.chances[0]) : "—"}</td>
     </tr>`).join("");
   const scroll = (item.scrollNames && item.scrollNames[0]) || "Обычный свиток";
-  return `<table><thead><tr><th>Плюс</th><th>Защита</th><th>Поглощение</th><th>Уклонение</th><th>Погл. без скрытого</th><th>Укл. без скрытого</th><th>Скрытое погл.</th><th>Скрытое укл.</th><th>HP</th><th>${scroll}</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<p class="muted">Шанс в строке — точка с этого плюса на следующий. Чтобы увидеть шанс получить +5, откройте строку +4 или выберите кнопку +5 сверху.</p><table><thead><tr><th>Плюс</th><th>Защита</th><th>Поглощение</th><th>Уклонение</th><th>Погл. без скрытого</th><th>Укл. без скрытого</th><th>Скрытое погл.</th><th>Скрытое укл.</th><th>HP</th><th>${scroll}, дальше</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function gearView(kind) {
   const list = kind === "weapon" ? filteredWeapons() : filteredArmor();
   const selectedId = kind === "weapon" ? state.weapon : state.armor;
-  const item = list.find((row) => row.id === selectedId) || list[0];
-  if (!item) return `<div class="panel note">По этому фильтру вещей нет.</div>`;
+  const full = kind === "weapon" ? DATA.weapons : DATA.armor;
+  const item = full.find((row) => row.id === selectedId) || list[0] || full[0];
   if (kind === "weapon") state.weapon = item.id;
   else state.armor = item.id;
   const plusKey = kind === "weapon" ? "weaponPlus" : "armorPlus";
@@ -184,7 +228,7 @@ function gearView(kind) {
         </select>
       </label>
       <label>Название
-        <input data-change="weaponQ" value="${state.weaponQ}" placeholder="Лук охотника">
+        <input data-change="weaponQ" value="${esc(state.weaponQ)}" placeholder="Лук охотника">
       </label>`
     : `
       <label>Слот
@@ -208,7 +252,7 @@ function gearView(kind) {
         </select>
       </label>
       <label>Название
-        <input data-change="armorQ" value="${state.armorQ}" placeholder="Кольчужный доспех">
+        <input data-change="armorQ" value="${esc(state.armorQ)}" placeholder="Кольчужный доспех">
       </label>`;
 
   return `
@@ -216,14 +260,14 @@ function gearView(kind) {
     <div class="panel">
       <div class="toolbar">${filters}</div>
       <p class="muted" style="padding:0 16px">В списке: ${list.length} из ${kind === "weapon" ? DATA.weapons.length : DATA.armor.length}.</p>
-      <div class="grid">
+      ${list.length ? `<div class="grid">
         ${list.map((row) => `
           <button type="button" class="card ${row.id === item.id ? "on" : ""}" data-pick="${kind}" data-id="${row.id}">
             <img src="${icon(row.icon)}" alt="">
             <span>${row.id}</span>
             <small>${row.clsName}</small>
           </button>`).join("")}
-      </div>
+      </div>` : `<p class="muted empty">По этому запросу ничего не найдено. Исправьте название или очистите поиск.</p>`}
     </div>
     <div class="stack">
     <div class="panel detail">
@@ -232,8 +276,10 @@ function gearView(kind) {
         <div>
           <h2>${lv.name}</h2>
           <div class="muted">${item.slotName}. ${item.clsName}. Шагов заточки: ${item.levels.filter((row) => row.chances).length}.</div>
+          <button type="button" class="text-btn" data-compare-this="${kind}" data-id="${item.id}" data-slot="${item.slot}">Сравнить с другой вещью того же слота</button>
         </div>
       </div>
+      <p class="muted plus-label">Плюс вещи. Показатели ниже относятся к выбранному плюсу.</p>
       <div class="plus">
         ${item.levels.map((row) => `<button type="button" class="${row.plus === lv.plus ? "on" : ""}" data-plus="${kind}" data-value="${row.plus}">+${row.plus}</button>`).join("")}
       </div>
@@ -242,9 +288,7 @@ function gearView(kind) {
       <p class="note">${kind === "weapon"
         ? "Размах урона считается из кубиков клиента: для 2D8+1 это 3–17. Защита в подсказке оружия обычно нулевая."
         : "Защита — число из подсказки клиента. Поглощение и уклонение — боевые суммы клиента: видимое значение плюс скрытая прибавка заточки. У вещи на +0 скрытой прибавки обычно нет."}</p>
-      <h3>Шанс следующей точки</h3>
-      ${chanceTable(item, lv)}
-      <p class="muted">Строка «+6 → +7» — шанс одной точки с +6 на +7. Ноль значит, что клиентский бросок этим свитком не проходит. Промах в клиентском коде снимает вещь.</p>
+      ${chanceBlock(item, lv)}
     </div>
     <div class="panel table-wrap">
       <h3 style="margin-top:0">Все плюсы этой вещи</h3>
@@ -261,28 +305,43 @@ function compareValue(item, lv, key) {
 }
 
 function compareRows(left, right) {
-  const keys = [
-    ["damageText", "Урон", false],
-    ["avg", "Средний урон", true],
-    ["hit", "Точность", true],
-    ["defence", "Защита", true],
-    ["absorb", "Поглощение", true],
-    ["evade", "Уклонение", true],
-    ["absorbMagic", "Поглощение магии", true],
-    ["evadeMagic", "Уклонение от магии", true],
-    ["absorbRanged", "Поглощение стрел", true],
-    ["evadeRanged", "Уклонение от стрел", true],
-    ["hp", "HP", true],
-    ["critResist", "Сопр. криту", true],
-    ["critDamageResist", "Сопр. крит. урону", true],
-    ["str", "Сила", true],
-    ["dex", "Ловкость", true],
-    ["int", "Интеллект", true],
-  ];
+  const keys = state.compareKind === "weapon"
+    ? [
+      ["damageText", "Урон", false],
+      ["avg", "Средний урон", true],
+      ["hit", "Точность", true],
+      ["rangedHit", "Точность дальних атак", true],
+      ["magicHit", "Магическая точность", true],
+      ["crit", "Крит", true],
+      ["str", "Сила", true],
+      ["dex", "Ловкость", true],
+      ["int", "Интеллект", true],
+    ]
+    : [
+      ["defence", "Защита", true],
+      ["absorb", "Поглощение", true],
+      ["evade", "Уклонение", true],
+      ["absorbMagic", "Поглощение магии", true],
+      ["evadeMagic", "Уклонение от магии", true],
+      ["absorbRanged", "Поглощение стрел", true],
+      ["evadeRanged", "Уклонение от стрел", true],
+      ["hp", "HP", true],
+      ["mp", "MP", true],
+      ["crit", "Крит", true],
+      ["bonusDamage", "Доп. урон", true],
+      ["critResist", "Сопр. криту", true],
+      ["critDamageResist", "Сопр. крит. урону", true],
+      ["hit", "Точность", true],
+      ["str", "Сила", true],
+      ["dex", "Ловкость", true],
+      ["int", "Интеллект", true],
+    ];
   return keys.map(([key, label, numeric]) => {
     const a = compareValue(left.item, left.lv, key);
     const b = compareValue(right.item, right.lv, key);
     if ((a == null || a === 0 || a === "") && (b == null || b === 0 || b === "")) return "";
+    const same = numeric ? a === b : String(a ?? "") === String(b ?? "");
+    if (state.diffOnly && same) return "";
     let aCls = "", bCls = "", delta = "—";
     if (numeric && a != null && b != null) {
       if (a > b) { aCls = "win"; delta = `+${num(a - b)} слева`; }
@@ -294,30 +353,28 @@ function compareRows(left, right) {
 }
 
 function picker(side) {
-  const kind = state[`${side}Kind`];
-  const id = state[`${side}Id`];
-  const plus = state[`${side}Plus`];
-  const item = findGear(kind, id);
-  const lv = levelOf(item, plus);
-  const options = gearList(kind).map((row) => `<option value="${row.id}" ${row.id === item.id ? "selected" : ""}>${row.id}</option>`).join("");
+  syncCompareSelection();
+  const item = findCompare(state[`${side}Id`]);
+  const lv = levelOf(item, state[`${side}Plus`]);
+  const matches = compareMatches(side);
   return `
     <div class="panel detail">
-      <div class="toolbar">
-        <label>Тип
-          <select data-cmp="${side}Kind">
-            <option value="weapon" ${kind === "weapon" ? "selected" : ""}>Оружие</option>
-            <option value="armor" ${kind === "armor" ? "selected" : ""}>Доспех или украшение</option>
-          </select>
-        </label>
-        <label>Вещь
-          <select data-cmp="${side}Id">${options}</select>
-        </label>
+      <label>Поиск
+        <input data-cmp-q="${side}" value="${esc(state[`${side}Q`])}" placeholder="Название вещи">
+      </label>
+      <div class="pick-list">
+        ${matches.length ? matches.map((row) => `
+          <button type="button" class="pick-row ${row.id === item.id ? "on" : ""}" data-cmp-pick="${side}" data-id="${esc(row.id)}">
+            <img src="${icon(row.icon)}" alt="">
+            <span>${esc(row.id)}</span>
+            <small>${esc(row.clsName)}</small>
+          </button>`).join("") : `<p class="muted">По этому запросу ничего не найдено. Исправьте название или очистите поиск.</p>`}
       </div>
       <div class="cmp-head">
         <img src="${icon(item.icon)}" alt="">
         <div>
           <b>${lv.name}</b>
-          <div class="muted">${item.clsName}</div>
+          <div class="muted">${item.slotName}. ${item.clsName}</div>
         </div>
       </div>
       <div class="plus">
@@ -327,21 +384,50 @@ function picker(side) {
 }
 
 function compareView() {
-  const leftItem = findGear(state.leftKind, state.leftId);
-  const rightItem = findGear(state.rightKind, state.rightId);
+  syncCompareSelection();
+  const leftItem = findCompare(state.leftId);
+  const rightItem = findCompare(state.rightId);
   state.leftId = leftItem.id;
   state.rightId = rightItem.id;
   if (!leftItem.levels.some((lv) => lv.plus === state.leftPlus)) state.leftPlus = leftItem.levels.at(-1).plus;
   if (!rightItem.levels.some((lv) => lv.plus === state.rightPlus)) state.rightPlus = rightItem.levels.at(-1).plus;
+  if (state.samePlus) {
+    const shared = leftItem.levels.some((lv) => lv.plus === state.leftPlus) && rightItem.levels.some((lv) => lv.plus === state.leftPlus)
+      ? state.leftPlus
+      : Math.min(leftItem.levels.at(-1).plus, rightItem.levels.at(-1).plus);
+    state.leftPlus = shared;
+    state.rightPlus = shared;
+  }
   const left = { item: leftItem, lv: levelOf(leftItem, state.leftPlus) };
   const right = { item: rightItem, lv: levelOf(rightItem, state.rightPlus) };
+  const slots = [
+    ["armour", "Доспех"], ["helmet", "Шлем"], ["gloves", "Перчатки"], ["boots", "Сапоги"],
+    ["shield", "Щит и браслет"], ["cloak", "Плащ"], ["necklace", "Ожерелье"], ["belt", "Пояс"], ["ring", "Кольцо"],
+  ];
   return `
+    <div class="panel toolbar">
+      <label>Что сравниваем
+        <select data-compare-kind>
+          <option value="weapon" ${state.compareKind === "weapon" ? "selected" : ""}>Оружие с оружием</option>
+          <option value="armor" ${state.compareKind === "armor" ? "selected" : ""}>Доспех или украшение того же слота</option>
+        </select>
+      </label>
+      ${state.compareKind === "armor" ? `
+        <label>Слот
+          <select data-compare-slot>
+            ${slots.map(([id, name]) => `<option value="${id}" ${state.compareSlot === id ? "selected" : ""}>${name}</option>`).join("")}
+          </select>
+        </label>` : ""}
+      <button type="button" class="text-btn" data-swap>Поменять местами</button>
+      <label class="check"><input type="checkbox" data-same-plus ${state.samePlus ? "checked" : ""}> Одинаковый плюс</label>
+      <label class="check"><input type="checkbox" data-diff-only ${state.diffOnly ? "checked" : ""}> Только различия</label>
+    </div>
     <div class="compare-pick">${picker("left")}${picker("right")}</div>
     <div class="panel cmp-table">
       <div class="cmp-row head"><span>Показатель</span><b>${left.lv.name}</b><b>${right.lv.name}</b><i>Разница</i></div>
-      ${compareRows(left, right)}
+      ${compareRows(left, right) || `<p class="muted empty">На этих плюсах отличий нет.</p>`}
     </div>
-    <div class="panel note">Сравниваются числа выбранного плюса. У оружия смотрите урон и точность, у доспеха — защиту, поглощение и уклонение. Поглощение и уклонение здесь боевые: видимое число вещи плюс скрытая прибавка заточки.</div>`;
+    <div class="panel note">Сравниваются только вещи одного слота. Оружие с доспехом не сравнивается. Поиск в каждом столбце оставляет строку на месте, даже если совпадений нет. Поглощение и уклонение здесь боевые: видимое число вещи плюс скрытая прибавка заточки.</div>`;
 }
 
 function craftView() {
@@ -370,7 +456,7 @@ function craftView() {
         </select>
       </label>
       <label>Поиск
-        <input data-change="craftQ" value="${state.craftQ}" placeholder="Вещь или материал">
+        <input data-change="craftQ" value="${esc(state.craftQ)}" placeholder="Вещь или материал">
       </label>
     </div>
     <div class="panel note">Рецептов: ${DATA.crafts.length}. С шансом ниже 100%: ${risky}. В текущем фильтре: ${rows.length}. Клиент сначала снимает материалы и серебро, потом бросает шанс. 100% в клиенте проходит всегда.</div>
@@ -472,6 +558,14 @@ function render() {
   $("view-sphere").innerHTML = sphereView();
 }
 
+function rememberFocus(selector) {
+  const again = document.querySelector(selector);
+  if (again && again.tagName === "INPUT" && again.type !== "checkbox") {
+    again.focus();
+    again.setSelectionRange(again.value.length, again.value.length);
+  }
+}
+
 function onClick(event) {
   const tab = event.target.closest("[data-tab]");
   if (tab) { state.tab = tab.dataset.tab; render(); return; }
@@ -489,9 +583,50 @@ function onClick(event) {
     render();
     return;
   }
+  const compareThis = event.target.closest("[data-compare-this]");
+  if (compareThis) {
+    const kind = compareThis.dataset.compareThis;
+    state.tab = "compare";
+    state.compareKind = kind;
+    if (kind === "armor") state.compareSlot = compareThis.dataset.slot;
+    state.leftId = compareThis.dataset.id;
+    state.leftQ = "";
+    state.rightQ = "";
+    syncCompareSelection();
+    if (state.rightId === state.leftId) {
+      const other = comparePool().find((row) => row.id !== state.leftId);
+      if (other) state.rightId = other.id;
+    }
+    const plusValue = kind === "weapon" ? state.weaponPlus : state.armorPlus;
+    state.leftPlus = plusValue;
+    state.rightPlus = plusValue;
+    render();
+    return;
+  }
+  const cmpPick = event.target.closest("[data-cmp-pick]");
+  if (cmpPick) {
+    const side = cmpPick.dataset.cmpPick;
+    state[`${side}Id`] = cmpPick.dataset.id;
+    if (!state.samePlus) state[`${side}Plus`] = 0;
+    render();
+    return;
+  }
+  if (event.target.closest("[data-swap]")) {
+    [state.leftId, state.rightId] = [state.rightId, state.leftId];
+    [state.leftPlus, state.rightPlus] = [state.rightPlus, state.leftPlus];
+    [state.leftQ, state.rightQ] = [state.rightQ, state.leftQ];
+    render();
+    return;
+  }
   const cmpPlus = event.target.closest("[data-cmp-plus]");
   if (cmpPlus) {
-    state[`${cmpPlus.dataset.cmpPlus}Plus`] = Number(cmpPlus.dataset.value);
+    const value = Number(cmpPlus.dataset.value);
+    if (state.samePlus) {
+      state.leftPlus = value;
+      state.rightPlus = value;
+    } else {
+      state[`${cmpPlus.dataset.cmpPlus}Plus`] = value;
+    }
     render();
   }
 }
@@ -501,32 +636,56 @@ function onChange(event) {
   if (field) {
     state[field] = event.target.value;
     render();
-    const again = document.querySelector(`[data-change="${field}"]`);
-    if (again && again.tagName === "INPUT") {
-      again.focus();
-      again.setSelectionRange(again.value.length, again.value.length);
-    }
+    rememberFocus(`[data-change="${field}"]`);
     return;
   }
-  const cmp = event.target.dataset.cmp;
-  if (!cmp) return;
-  state[cmp] = event.target.value;
-  if (cmp.endsWith("Kind")) {
-    const side = cmp.replace("Kind", "");
-    state[`${side}Id`] = gearList(state[cmp])[0].id;
-    state[`${side}Plus`] = 0;
+  if (event.target.dataset.compareKind != null) {
+    state.compareKind = event.target.value;
+    state.leftQ = "";
+    state.rightQ = "";
+    if (state.compareKind === "weapon") {
+      state.leftId = "Меч Ифрита";
+      state.rightId = "Широкий меч";
+    } else {
+      state.compareSlot = "armour";
+      state.leftId = "Доспех Ифрита";
+      state.rightId = "Доспех тени";
+    }
+    syncCompareSelection();
+    render();
+    return;
   }
-  if (cmp.endsWith("Id")) {
-    const side = cmp.replace("Id", "");
-    state[`${side}Plus`] = 0;
+  if (event.target.dataset.compareSlot != null) {
+    state.compareSlot = event.target.value;
+    state.leftQ = "";
+    state.rightQ = "";
+    syncCompareSelection();
+    render();
+    return;
   }
-  render();
+  if (event.target.dataset.samePlus != null) {
+    state.samePlus = event.target.checked;
+    render();
+    return;
+  }
+  if (event.target.dataset.diffOnly != null) {
+    state.diffOnly = event.target.checked;
+    render();
+  }
 }
 
 document.addEventListener("click", onClick);
 document.addEventListener("change", onChange);
 document.addEventListener("input", (event) => {
-  if (event.target.dataset.change) onChange(event);
+  if (event.target.dataset.change) {
+    onChange(event);
+    return;
+  }
+  const side = event.target.dataset.cmpQ;
+  if (!side) return;
+  state[`${side}Q`] = event.target.value;
+  render();
+  rememberFocus(`[data-cmp-q="${side}"]`);
 });
 
 fetch("data.json").then((res) => res.json()).then((data) => {
