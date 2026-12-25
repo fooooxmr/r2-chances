@@ -27,7 +27,7 @@ let DATA = null;
 
 const $ = (id) => document.getElementById(id);
 const icon = (id) => `icons/${id}.png`;
-const fmt = (n) => (Number.isInteger(n) ? String(n) : String(n).replace(".", ",")) + "%";
+const fmt = (n) => (n == null || n === "" ? "—" : (Number.isInteger(n) ? String(n) : String(n).replace(".", ",")) + "%");
 const silver = (n) => Number(n || 0).toLocaleString("ru-RU");
 const num = (n) => (n == null || n === "" ? "—" : Number.isInteger(n) ? String(n) : String(n).replace(".", ","));
 
@@ -97,6 +97,8 @@ function statCards(item, lv) {
     add("Сопр. криту", lv.critResist);
     add("Сопр. крит. урону", lv.critDamageResist);
     add("Точность", lv.hit ? `+${lv.hit}` : null);
+    add("Крит", lv.crit ? `+${String(lv.crit).replace(".", ",")}` : null);
+    add("Доп. урон", lv.bonusDamage ? `+${lv.bonusDamage}` : null);
   }
   add("Сила", lv.str ? `+${lv.str}` : null);
   add("Ловкость", lv.dex ? `+${lv.dex}` : null);
@@ -104,18 +106,29 @@ function statCards(item, lv) {
   return cards.join("");
 }
 
-function chanceTable(lv) {
+function scrollNames(item) {
+  return item.scrollNames && item.scrollNames.length ? item.scrollNames : SCROLLS;
+}
+
+function chanceTable(item, lv) {
+  if (item.scrollKind === "transform") {
+    return `<p class="muted">Это кольцо не точится. Свиток печати Химеры превращает его в Кольцо химеры, срок кольца сохраняется.</p>`;
+  }
+  if (!item.levels.some((row) => row.chances)) {
+    return `<p class="muted">Эта вещь не точится.</p>`;
+  }
   if (!lv.chances) return `<p class="muted">На этом плюсе вещь больше не точится.</p>`;
+  const names = scrollNames(item);
   const bars = lv.chances.map((chance, i) => {
     const width = Math.max(0, Math.min(100, Number(chance) || 0));
-    return `<div class="bar"><span>${SCROLLS[i]}</span><i><b style="width:${width}%"></b></i><span>${fmt(chance)}</span></div>`;
+    return `<div class="bar"><span>${names[i] || "—"}</span><i><b style="width:${width}%"></b></i><span>${fmt(chance)}</span></div>`;
   }).join("");
-  const cells = lv.chances.map((chance) => `<td class="${chance === 0 ? "bad" : chance < 20 ? "warnish" : ""}">${fmt(chance)}</td>`).join("");
+  const cells = lv.chances.map((chance) => `<td class="${chance == null ? "" : chance === 0 ? "bad" : chance < 20 ? "warnish" : ""}">${fmt(chance)}</td>`).join("");
   return `
     <div class="bars">${bars}</div>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Шаг</th>${SCROLLS.map((name) => `<th>${name}</th>`).join("")}</tr></thead>
+        <thead><tr><th>Шаг</th>${names.map((name) => `<th>${name}</th>`).join("")}</tr></thead>
         <tbody><tr><td>+${lv.plus} → +${lv.plus + 1}</td>${cells}</tr></tbody>
       </table>
     </div>`;
@@ -132,7 +145,8 @@ function progressTable(item, plus) {
         <td>${lv.hit ?? "—"}</td>
         <td>${lv.chances ? fmt(lv.chances[0]) : "—"}</td>
       </tr>`).join("");
-    return `<table><thead><tr><th>Плюс</th><th>Урон</th><th>Размах</th><th>Средний</th><th>Точность</th><th>Обычный свиток</th></tr></thead><tbody>${rows}</tbody></table>`;
+    const scroll = (item.scrollNames && item.scrollNames[0]) || "Обычный свиток";
+    return `<table><thead><tr><th>Плюс</th><th>Урон</th><th>Размах</th><th>Средний</th><th>Точность</th><th>${scroll}</th></tr></thead><tbody>${rows}</tbody></table>`;
   }
   const rows = item.levels.map((lv) => `
     <tr class="${lv.plus === plus ? "now" : ""}">
@@ -147,7 +161,8 @@ function progressTable(item, plus) {
       <td>${lv.hp ?? "—"}</td>
       <td>${lv.chances ? fmt(lv.chances[0]) : "—"}</td>
     </tr>`).join("");
-  return `<table><thead><tr><th>Плюс</th><th>Защита</th><th>Поглощение</th><th>Уклонение</th><th>Погл. без скрытого</th><th>Укл. без скрытого</th><th>Скрытое погл.</th><th>Скрытое укл.</th><th>HP</th><th>Обычный свиток</th></tr></thead><tbody>${rows}</tbody></table>`;
+  const scroll = (item.scrollNames && item.scrollNames[0]) || "Обычный свиток";
+  return `<table><thead><tr><th>Плюс</th><th>Защита</th><th>Поглощение</th><th>Уклонение</th><th>Погл. без скрытого</th><th>Укл. без скрытого</th><th>Скрытое погл.</th><th>Скрытое укл.</th><th>HP</th><th>${scroll}</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function gearView(kind) {
@@ -169,7 +184,7 @@ function gearView(kind) {
         </select>
       </label>
       <label>Название
-        <input data-change="weaponQ" value="${state.weaponQ}" placeholder="Меч Ифрита">
+        <input data-change="weaponQ" value="${state.weaponQ}" placeholder="Лук охотника">
       </label>`
     : `
       <label>Слот
@@ -179,8 +194,11 @@ function gearView(kind) {
           <option value="helmet" ${state.armorSlot === "helmet" ? "selected" : ""}>Шлем</option>
           <option value="gloves" ${state.armorSlot === "gloves" ? "selected" : ""}>Перчатки</option>
           <option value="boots" ${state.armorSlot === "boots" ? "selected" : ""}>Сапоги</option>
-          <option value="shield" ${state.armorSlot === "shield" ? "selected" : ""}>Щит</option>
+          <option value="shield" ${state.armorSlot === "shield" ? "selected" : ""}>Щит и браслет</option>
           <option value="cloak" ${state.armorSlot === "cloak" ? "selected" : ""}>Плащ</option>
+          <option value="necklace" ${state.armorSlot === "necklace" ? "selected" : ""}>Ожерелье</option>
+          <option value="belt" ${state.armorSlot === "belt" ? "selected" : ""}>Пояс</option>
+          <option value="ring" ${state.armorSlot === "ring" ? "selected" : ""}>Кольцо</option>
         </select>
       </label>
       <label>Класс
@@ -190,13 +208,14 @@ function gearView(kind) {
         </select>
       </label>
       <label>Название
-        <input data-change="armorQ" value="${state.armorQ}" placeholder="Доспех Ифрита">
+        <input data-change="armorQ" value="${state.armorQ}" placeholder="Кольчужный доспех">
       </label>`;
 
   return `
     <div class="split">
     <div class="panel">
       <div class="toolbar">${filters}</div>
+      <p class="muted" style="padding:0 16px">В списке: ${list.length} из ${kind === "weapon" ? DATA.weapons.length : DATA.armor.length}.</p>
       <div class="grid">
         ${list.map((row) => `
           <button type="button" class="card ${row.id === item.id ? "on" : ""}" data-pick="${kind}" data-id="${row.id}">
@@ -224,7 +243,7 @@ function gearView(kind) {
         ? "Размах урона считается из кубиков клиента: для 2D8+1 это 3–17. Защита в подсказке оружия обычно нулевая."
         : "Защита — число из подсказки клиента. Поглощение и уклонение — боевые суммы клиента: видимое значение плюс скрытая прибавка заточки. У вещи на +0 скрытой прибавки обычно нет."}</p>
       <h3>Шанс следующей точки</h3>
-      ${chanceTable(lv)}
+      ${chanceTable(item, lv)}
       <p class="muted">Строка «+6 → +7» — шанс одной точки с +6 на +7. Ноль значит, что клиентский бросок этим свитком не проходит. Промах в клиентском коде снимает вещь.</p>
     </div>
     <div class="panel table-wrap">
@@ -287,7 +306,7 @@ function picker(side) {
         <label>Тип
           <select data-cmp="${side}Kind">
             <option value="weapon" ${kind === "weapon" ? "selected" : ""}>Оружие</option>
-            <option value="armor" ${kind === "armor" ? "selected" : ""}>Доспех</option>
+            <option value="armor" ${kind === "armor" ? "selected" : ""}>Доспех или украшение</option>
           </select>
         </label>
         <label>Вещь
@@ -406,7 +425,37 @@ function sphereView() {
         </tbody>
       </table>
     </div>
-    <div class="panel note">Веса грейда — базовые числа из рецепта, до надбавок клиента. Надбавка за грейд: редкая +10, эпическая +15, легендарная +20. Надбавка за плюс сферы: +1 даёт 12, дальше 14, 16, 18 и 20. Эти надбавки меняют веса результата, не шанс успеха. Одинаково для сфер жизни, души, разрушения, защиты и мастерства.</div>`;
+    <div class="panel note">Веса грейда — базовые числа из рецепта, до надбавок клиента. Надбавка за грейд: редкая +10, эпическая +15, легендарная +20. Надбавка за плюс сферы: +1 даёт 12, дальше 14, 16, 18 и 20. Эти надбавки меняют веса результата, не шанс успеха. Одинаково для сфер жизни, души, разрушения, защиты и мастерства.</div>
+    <div class="panel table-wrap">
+      <h3 style="margin-top:0">Заточка сферы усиления</h3>
+      <p class="muted">Обычная сфера усиления и благословенная сфера усиления. В клиенте этот шанс одинаковый у сфер жизни, души, разрушения, защиты и мастерства, на всех уровнях и грейдах.</p>
+      <table>
+        <thead><tr><th>Шаг</th><th>Обычная сфера усиления</th><th>Благословенная сфера усиления</th></tr></thead>
+        <tbody>
+          ${DATA.spherePlus.filter((row) => row.normal != null).map((row) => `
+            <tr>
+              <td>+${row.plus} → +${row.plus + 1}</td>
+              <td>${fmt(row.normal)}</td>
+              <td>${fmt(row.blessed)}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>
+    </div>
+    <div class="panel table-wrap">
+      <h3 style="margin-top:0">Особые сферы</h3>
+      <p class="muted">Точка руной усиления особой сферы. Если шанса нет, эта сфера дальше не точится.</p>
+      <table>
+        <thead><tr><th>Сфера</th><th>Шанс</th><th>Результат</th></tr></thead>
+        <tbody>
+          ${DATA.sphereSpecial.map((row) => `
+            <tr>
+              <td><div class="craft-name"><img src="${icon(row.id)}" alt=""><span>${row.name}</span></div></td>
+              <td>${row.chance == null ? "не точится" : fmt(row.chance)}</td>
+              <td>${row.next || "—"}</td>
+            </tr>`).join("")}
+        </tbody>
+      </table>
+    </div>`;
 }
 
 function render() {
