@@ -103,8 +103,16 @@ function statCards(item, lv) {
     add("Точность", lv.hit ? `+${lv.hit}` : null);
     add("Точность дальних атак", lv.rangedHit ? `+${lv.rangedHit}` : null);
     add("Крит", lv.crit ? `+${String(lv.crit).replace(".", ",")}` : null);
-    add("Скорость атаки", lv.attackRate ? `${lv.attackRate} мс` : null);
+    add("Доп. урон крит. удара", lv.critDamage ? `+${lv.critDamage}` : null);
+    add("Скорость атаки", lv.attackRate ? `удар чаще на ${lv.attackRate} мс` : null);
     add("Дальность", lv.range);
+    add("Урон заклинаний", lv.magicDamage ? `+${lv.magicDamage}` : null);
+    add("Точность магии", lv.magicHit ? `+${lv.magicHit}` : null);
+    add("HP", lv.hp ? `+${lv.hp}` : null);
+    add("MP", lv.mp ? `+${lv.mp}` : null);
+    add("Восстановление MP", lv.mpRegen ? `+${lv.mpRegen}` : null);
+    if (lv.twoHanded) add("Хват", "двуручное");
+    for (const line of slainLines(item, lv)) add("Убийца", line);
   } else {
     add("Защита", lv.defence);
     add("Поглощение", lv.absorb);
@@ -124,6 +132,16 @@ function statCards(item, lv) {
     add("Точность", lv.hit ? `+${lv.hit}` : null);
     add("Крит", lv.crit ? `+${String(lv.crit).replace(".", ",")}` : null);
     add("Доп. урон", lv.bonusDamage ? `+${lv.bonusDamage}` : null);
+    add("Урон дальних атак", lv.rangedDamage ? `+${lv.rangedDamage}` : null);
+    add("Точность дальних атак", lv.rangedHit ? `+${lv.rangedHit}` : null);
+    add("Урон заклинаний", lv.magicDamage ? `+${lv.magicDamage}` : null);
+    add("Точность магии", lv.magicHit ? `+${lv.magicHit}` : null);
+    add("Доп. урон крит. удара", lv.critDamage ? `+${lv.critDamage}` : null);
+    add("Скорость атаки", lv.attackRate ? `удар чаще на ${lv.attackRate} мс` : null);
+    add("Скорость перемещения", lv.moveRate ? `+${lv.moveRate} см/с` : null);
+    add("Восстановление HP", lv.hpRegen ? `+${lv.hpRegen}` : null);
+    add("Восстановление MP", lv.mpRegen ? `+${lv.mpRegen}` : null);
+    add("Переносимый вес", lv.weight ? `+${lv.weight}` : null);
   }
   add("Сила", lv.str ? `+${lv.str}` : null);
   add("Ловкость", lv.dex ? `+${lv.dex}` : null);
@@ -298,10 +316,33 @@ function gearView(kind) {
     </div>`;
 }
 
+const SLAIN_RACE = {1: "нежити", 3: "существ", 5: "магов", 6: "людей", 9: "демонов", 13: "монстров"};
+
+function slainLines(item, lv) {
+  return (lv.slain || []).flatMap((row) => {
+    const race = SLAIN_RACE[row[0]];
+    if (!race) return [];
+    const ranged = item.set === "bow" || item.set === "gun";
+    const hit = ranged ? row[4] : row[2];
+    const dmg = ranged ? row[5] : row[3];
+    return [`${race} ур. ${row[1]}: точность +${hit}, урон +${dmg}`];
+  });
+}
+
 function compareValue(item, lv, key) {
   if (key === "avg") return lv.dice ? lv.dice.avg : null;
   if (key === "damageText") return lv.damage || null;
+  if (key === "twoHanded") return lv.twoHanded ? "двуручное" : "одноручное";
+  if (key === "slainText") return slainLines(item, lv).join("; ") || null;
   return lv[key] ?? null;
+}
+
+function showCompare(value, key) {
+  if (value == null || value === "") return "—";
+  if (key === "attackRate") return `${num(value)} мс`;
+  if (key === "moveRate") return `${num(value)} см/с`;
+  if (key === "damageText" || key === "twoHanded" || key === "slainText") return esc(value);
+  return num(value);
 }
 
 function compareRows(left, right) {
@@ -311,11 +352,20 @@ function compareRows(left, right) {
       ["avg", "Средний урон", true],
       ["hit", "Точность", true],
       ["rangedHit", "Точность дальних атак", true],
-      ["magicHit", "Магическая точность", true],
+      ["magicHit", "Точность магии", true],
+      ["magicDamage", "Урон заклинаний", true],
       ["crit", "Крит", true],
+      ["critDamage", "Доп. урон крит. удара", true],
+      ["attackRate", "Скорость атаки, удар чаще на", true],
+      ["range", "Дальность", true],
+      ["hp", "HP", true],
+      ["mp", "MP", true],
+      ["mpRegen", "Восстановление MP", true],
       ["str", "Сила", true],
       ["dex", "Ловкость", true],
       ["int", "Интеллект", true],
+      ["twoHanded", "Хват", false],
+      ["slainText", "Убийца", false],
     ]
     : [
       ["defence", "Защита", true],
@@ -325,30 +375,56 @@ function compareRows(left, right) {
       ["evadeMagic", "Уклонение от магии", true],
       ["absorbRanged", "Поглощение стрел", true],
       ["evadeRanged", "Уклонение от стрел", true],
+      ["dpv", "Поглощение без скрытого", true],
+      ["ddv", "Уклонение без скрытого", true],
+      ["hdpv", "Скрытое поглощение", true],
+      ["hddv", "Скрытое уклонение", true],
       ["hp", "HP", true],
       ["mp", "MP", true],
+      ["hpRegen", "Восстановление HP", true],
+      ["mpRegen", "Восстановление MP", true],
       ["crit", "Крит", true],
+      ["critDamage", "Доп. урон крит. удара", true],
       ["bonusDamage", "Доп. урон", true],
+      ["rangedDamage", "Урон дальних атак", true],
+      ["magicDamage", "Урон заклинаний", true],
       ["critResist", "Сопр. криту", true],
       ["critDamageResist", "Сопр. крит. урону", true],
       ["hit", "Точность", true],
+      ["rangedHit", "Точность дальних атак", true],
+      ["magicHit", "Точность магии", true],
+      ["attackRate", "Скорость атаки, удар чаще на", true],
+      ["moveRate", "Скорость перемещения", true],
       ["str", "Сила", true],
       ["dex", "Ловкость", true],
       ["int", "Интеллект", true],
+      ["weight", "Переносимый вес", true],
+      ["slainText", "Убийца", false],
     ];
-  return keys.map(([key, label, numeric]) => {
-    const a = compareValue(left.item, left.lv, key);
-    const b = compareValue(right.item, right.lv, key);
+  return keys.map(([key, label, mode]) => {
+    const rawA = compareValue(left.item, left.lv, key);
+    const rawB = compareValue(right.item, right.lv, key);
+    let a = rawA;
+    let b = rawB;
+    const numeric = mode === true || mode === "low";
+    if (numeric) {
+      if (a == null) a = 0;
+      if (b == null) b = 0;
+    }
     if ((a == null || a === 0 || a === "") && (b == null || b === 0 || b === "")) return "";
     const same = numeric ? a === b : String(a ?? "") === String(b ?? "");
     if (state.diffOnly && same) return "";
     let aCls = "", bCls = "", delta = "—";
-    if (numeric && a != null && b != null) {
-      if (a > b) { aCls = "win"; delta = `+${num(a - b)} слева`; }
-      else if (b > a) { bCls = "win"; delta = `+${num(b - a)} справа`; }
+    if (numeric) {
+      const leftBetter = mode === "low" ? a < b : a > b;
+      const rightBetter = mode === "low" ? b < a : b > a;
+      if (leftBetter) { aCls = "win"; delta = `${mode === "low" ? "меньше" : "+"+num(a - b)} слева`; }
+      else if (rightBetter) { bCls = "win"; delta = `${mode === "low" ? "меньше" : "+"+num(b - a)} справа`; }
       else delta = "равно";
     }
-    return `<div class="cmp-row"><span>${label}</span><b class="${aCls}">${a == null || a === "" ? "—" : num(a)}</b><b class="${bCls}">${b == null || b === "" ? "—" : num(b)}</b><i>${delta}</i></div>`;
+    const shownA = numeric && rawA == null && a === 0 ? null : a;
+    const shownB = numeric && rawB == null && b === 0 ? null : b;
+    return `<div class="cmp-row"><span>${label}</span><b class="${aCls}">${showCompare(shownA, key)}</b><b class="${bCls}">${showCompare(shownB, key)}</b><i>${delta}</i></div>`;
   }).join("");
 }
 
@@ -427,7 +503,7 @@ function compareView() {
       <div class="cmp-row head"><span>Показатель</span><b>${left.lv.name}</b><b>${right.lv.name}</b><i>Разница</i></div>
       ${compareRows(left, right) || `<p class="muted empty">На этих плюсах отличий нет.</p>`}
     </div>
-    <div class="panel note">Сравниваются только вещи одного слота. Оружие с доспехом не сравнивается. Поиск в каждом столбце оставляет строку на месте, даже если совпадений нет. Поглощение и уклонение здесь боевые: видимое число вещи плюс скрытая прибавка заточки.</div>`;
+    <div class="panel note">Сравниваются только вещи одного слота. Оружие с доспехом не сравнивается. Поиск в каждом столбце оставляет строку на месте, даже если совпадений нет. Поглощение и уклонение здесь боевые: видимое число вещи плюс скрытая прибавка заточки. Скорость атаки в клиенте записана как «удар чаще на N мс»: это число вычитается из интервала между ударами. Скорость перемещения прибавляется к скорости движения в см/с.</div>`;
 }
 
 function craftView() {
